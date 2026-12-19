@@ -1,6 +1,8 @@
 // The full-screen pages around a sortie: the Halde Air Post dispatch board (the chart, the four
 // sorties with their briefs and the pilot's ledger), the pause card with the controls, and the
 // debrief slip with the flight log and the pay sheet.
+import { CARGO } from './config.js';
+import { stallSpeedKt } from './flight.js';
 import { MISSIONS } from './missions.js';
 import { DROP_ZONE, SURVEY_GATES, fieldById } from './places.js';
 import { paperSlip, typed } from './overlay.js';
@@ -11,6 +13,7 @@ const INK = '#2a2620';
 const RED_INK = '#9b2f22';
 
 export const CONTROLS = [
+  ['← / → on the board', 'Load a mail sack less / more'],
   ['W / S  or  ↑ / ↓', 'Nose down / nose up'],
   ['A / D  or  ← / →', 'Roll left / right'],
   ['Q / E', 'Rudder'],
@@ -38,6 +41,52 @@ function pin(g, x, y) {
   g.fill();
 }
 
+/** One canvas mail sack: a tied-off sack in post-office canvas, or its empty outline. */
+function sack(g, x, y, full) {
+  g.beginPath();
+  g.moveTo(x - 7, y + 9);
+  g.quadraticCurveTo(x - 9, y - 2, x - 3, y - 6);
+  g.lineTo(x + 3, y - 6);
+  g.quadraticCurveTo(x + 9, y - 2, x + 7, y + 9);
+  g.closePath();
+  if (full) {
+    g.fillStyle = '#b08d5a';
+    g.fill();
+    g.fillStyle = RED_INK;
+    g.fillRect(x - 4, y - 9, 8, 3);
+    g.fillStyle = 'rgba(42,38,32,0.55)';
+    g.fillRect(x - 5, y + 1, 10, 1.5);
+  } else {
+    g.strokeStyle = '#b9ae96';
+    g.lineWidth = 1.2;
+    g.stroke();
+  }
+}
+
+/**
+ * The load row of the chosen sortie: twelve sack pegs, the kilos and kroner they add, and the
+ * stall speed the pilot will be flying at, clean and with full flap, at take-off weight.
+ */
+function drawLoad(g, x, y, w, mission, sacks) {
+  g.font = `700 13px ${LABEL}`;
+  g.fillStyle = INK;
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.fillText('LOAD  ◀ ▶', x, y + 2);
+  for (let i = 0; i < CARGO.maxSacks; i += 1) sack(g, x + 84 + i * 19, y + 1, i < sacks);
+  const kg = sacks * CARGO.sackKg;
+  const crates = (mission.crates ?? 0) * CARGO.crateKg;
+  const at = { payloadKg: kg + crates, fuel: mission.fuel, flap: 0 };
+  const clean = Math.round(stallSpeedKt(at, 0));
+  const full = Math.round(stallSpeedKt(at, 2));
+  g.font = `700 13px ${LABEL}`;
+  g.fillStyle = RED_INK;
+  g.textAlign = 'right';
+  g.fillText(`+${(sacks * CARGO.sackPay).toLocaleString('en-US')} kr`, x + w, y + 2);
+  g.textAlign = 'left';
+  typed(g, `${sacks} sacks · ${kg} kg · stalls at ${clean} kt clean, ${full} kt flaps 40°`, x, y + 14, 12, '#6b6255');
+}
+
 function routePoints(mission) {
   const pts = [];
   if (mission.start.field) pts.push(fieldById(mission.start.field));
@@ -51,7 +100,7 @@ function routePoints(mission) {
 }
 
 /** The dispatch board; returns the clickable rectangles of the sortie list. */
-export function drawBoard(g, w, h, chart, selected, ledger, last = null) {
+export function drawBoard(g, w, h, chart, selected, ledger, last = null, loads = MISSIONS.map((m) => m.sacks)) {
   g.fillStyle = WALL;
   g.fillRect(0, 0, w, h);
   g.fillStyle = 'rgba(255,255,255,0.035)';
@@ -67,7 +116,7 @@ export function drawBoard(g, w, h, chart, selected, ledger, last = null) {
   g.fillText('HALDE AIR POST', mx, 54);
   g.font = `500 17px ${LABEL}`;
   g.fillStyle = '#c9c1ad';
-  g.fillText('ICE MAIL · Tern K-2 ski plane · dispatch board, Svalbard-pattern islands, March', mx + 236, 53);
+  g.fillText('ICE MAIL · every sack pays 60 kr and weighs 25 kg · Tern K-2 ski plane, March', mx + 236, 53);
 
   g.fillStyle = 'rgba(0,0,0,0.3)';
   g.fillRect(mx + 6, my + 7, size, size);
@@ -97,7 +146,7 @@ export function drawBoard(g, w, h, chart, selected, ledger, last = null) {
   let y = my;
   MISSIONS.forEach((m, i) => {
     const on = i === selected;
-    const hgt = on ? 164 : 52;
+    const hgt = on ? 222 : 52;
     paperSlip(g, lx, y, lw, hgt);
     if (on) {
       g.fillStyle = RED_INK;
@@ -118,13 +167,14 @@ export function drawBoard(g, w, h, chart, selected, ledger, last = null) {
     if (on) {
       let ty = typed(g, m.brief, lx + 18, y + 58, 13, INK, lw - 36);
       ty = typed(g, `Fuel loaded ${m.fuel} L${m.timeLimit ? ` · limit ${m.timeLimit / 60} min` : ''}${m.crates ? ` · ${m.crates} crates` : ''}`, lx + 18, ty + 4, 13, RED_INK);
+      drawLoad(g, lx + 18, y + hgt - 36, lw - 36, m, loads[i]);
     }
     rects.push({ x: lx, y, w: lw, h: hgt, index: i });
     y += hgt + 10;
   });
   g.font = `700 15px ${LABEL}`;
   g.fillStyle = '#ece3cf';
-  g.fillText('↑ ↓ or click to choose · Enter to fly · M mouse yoke · C cabin view', lx, y + 8);
+  g.fillText('↑ ↓ choose · ← → load sacks: each pays 60 kr, weighs 25 kg · Enter to fly', lx, y + 8);
   const total = Object.values(ledger).reduce((s, v) => s + v, 0);
   g.font = `500 14px ${LABEL}`;
   g.fillStyle = '#c9c1ad';

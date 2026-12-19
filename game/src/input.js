@@ -1,6 +1,6 @@
 // Keyboard and mouse, read once a frame into stick, rudder, throttle and flap commands.
 // Keys: W/S or arrows pitch, A/D or arrows roll, Q/E rudder, Shift/Ctrl or the wheel throttle,
-// F flaps, B ski brakes, Space drops a crate, C camera, M mouse yoke, P pauses, Enter confirms.
+// ← / → on the dispatch board load a mail sack less or more. F flaps, B ski brakes, Space drops a crate, C camera, M mouse yoke, P pauses, Enter confirms.
 // With the mouse yoke on, the pointer's offset from the screen centre is the stick.
 import { clamp } from './noise.js';
 
@@ -14,6 +14,8 @@ export const ACTION_UP = 64;
 export const ACTION_DOWN = 128;
 export const ACTION_BACK = 256;
 export const ACTION_RESTART = 512;
+export const ACTION_LEFT = 1024;
+export const ACTION_RIGHT = 2048;
 
 const PRESS_ACTIONS = {
   Enter: ACTION_CONFIRM,
@@ -25,6 +27,8 @@ const PRESS_ACTIONS = {
   KeyM: ACTION_YOKE,
   ArrowUp: ACTION_UP,
   ArrowDown: ACTION_DOWN,
+  ArrowLeft: ACTION_LEFT,
+  ArrowRight: ACTION_RIGHT,
   KeyR: ACTION_RESTART,
 };
 

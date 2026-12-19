@@ -4,7 +4,7 @@
 // falls, and skis that slide on packed snow. Touchdowns are judged by sink rate, bank and
 // pitch; terrain, water and wingtip strikes end the sortie with the reason spelled out.
 import * as THREE from '../vendor/three.module.min.js';
-import { AIRFRAME as AF, CRASH_BANK_DEG, CRASH_PITCH_DEG, G, GROUND, LANDING_GRADES, MAX_TOUCHDOWN_KT, MS_TO_FPM, MS_TO_KT, WIND } from './config.js';
+import { AIRFRAME as AF, CARGO, CRASH_BANK_DEG, CRASH_PITCH_DEG, G, GROUND, LANDING_GRADES, MAX_TOUCHDOWN_KT, MS_TO_FPM, MS_TO_KT, WIND } from './config.js';
 import { clamp, smoothstep } from './noise.js';
 import { fieldUnder, headingVector, runwayFrame } from './places.js';
 
@@ -25,6 +25,17 @@ export function windVector() {
   return new THREE.Vector3(d.x * WIND.speed, 0, d.z * WIND.speed);
 }
 const wind = windVector();
+
+/** All-up weight in kilograms: airframe, pilot, payload and the fuel still in the tanks. */
+export function grossMass(state) {
+  return AF.emptyMass + state.payloadKg + state.fuel * CARGO.fuelKgPerL;
+}
+
+/** Wings-level stall speed in knots at `state`'s weight and flap setting (or at `flap`). */
+export function stallSpeedKt(state, flap = state.flap) {
+  const clPeak = AF.clMax + 0.38 * AF.flapSteps[flap];
+  return Math.sqrt((2 * grossMass(state) * G) / (AF.airDensity * AF.wingArea * clPeak)) * MS_TO_KT;
+}
 
 /** A fresh aircraft state; `placeOnRunway` or `placeInAir` puts it somewhere. */
 export function createAircraftState() {
@@ -47,6 +58,8 @@ export function createAircraftState() {
     stalled: false,
     terrainWarn: false,
     cargo: 0,
+    /** Mail sacks, crates and passengers aboard, in kilograms (fuel is counted separately). */
+    payloadKg: 0,
     tel: { ias: 0, gs: 0, alt: 0, agl: 0, heading: 0, pitch: 0, bank: 0, vs: 0, alpha: 0, rpm: 0 },
   };
 }
@@ -245,7 +258,8 @@ export function stepFlight(state, cmd, terrain, dt) {
   if (state.stalled && !wasStalled) events.push({ type: 'stall' });
 
   const qbar = 0.5 * AF.airDensity * V * V;
-  force.set(0, -AF.mass * G, 0);
+  const mass = grossMass(state);
+  force.set(0, -mass * G, 0);
   if (V > 0.5) {
     const airDir = tmp.copy(air).divideScalar(V);
     const liftDir = new THREE.Vector3().crossVectors(right, airDir).normalize();
@@ -256,7 +270,7 @@ export function stepFlight(state, cmd, terrain, dt) {
   }
   const bite = Math.max(0.3, 1 - Math.max(0, u) / 118);
   force.addScaledVector(fwd, state.power * AF.maxThrust * bite * (state.engineOn ? 1 : 0));
-  state.vel.addScaledVector(force, dt / AF.mass);
+  state.vel.addScaledVector(force, dt / mass);
 
   if (!state.onGround) {
     const auth = clamp(V / 42, 0.35, 1.2) * (1 - state.damage / 260);

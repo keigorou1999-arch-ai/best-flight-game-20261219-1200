@@ -5,7 +5,7 @@
 //
 // ?shot=approach|gates|drop|debrief stages a scene for a screenshot instead (see shots.js).
 import * as THREE from '../vendor/three.module.min.js';
-import { BEST_KEY } from './config.js';
+import { BEST_KEY, CARGO } from './config.js';
 import { createStage } from './scene.js';
 import { createTerrain } from './terrain.js';
 import { buildPlaces } from './airfields.js';
@@ -13,7 +13,7 @@ import { buildAircraft } from './aircraft.js';
 import { createCameraRig } from './camera.js';
 import { buildGates, createCrates } from './markers.js';
 import { createAudio } from './audio.js';
-import { ACTION_BACK, ACTION_CAMERA, ACTION_CONFIRM, ACTION_DOWN, ACTION_DROP, ACTION_FLAPS, ACTION_PAUSE, ACTION_RESTART, ACTION_UP, ACTION_YOKE, createInput } from './input.js';
+import { ACTION_BACK, ACTION_CAMERA, ACTION_CONFIRM, ACTION_DOWN, ACTION_DROP, ACTION_FLAPS, ACTION_LEFT, ACTION_PAUSE, ACTION_RESTART, ACTION_RIGHT, ACTION_UP, ACTION_YOKE, createInput } from './input.js';
 import { renderChart } from './mapview.js';
 import { MISSIONS } from './missions.js';
 import { createSortie } from './sortie.js';
@@ -36,6 +36,8 @@ const g = hud.getContext('2d');
 
 const renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, preserveDrawingBuffer: Boolean(shot) });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const stage = createStage();
 const terrain = createTerrain();
 stage.scene.add(terrain.mesh);
@@ -91,7 +93,7 @@ function syncModel(state, controls, dt) {
 }
 
 function render() {
-  stage.follow(rig.camera);
+  stage.follow(rig.camera, plane.group.position);
   renderer.render(stage.scene, rig.camera);
 }
 
@@ -110,6 +112,8 @@ function runGame() {
   const idle = { pitch: 0, roll: 0, yaw: 0 };
   let ledger = readLedger();
   let lastReport = null;
+  /** Mail sacks the pilot has chosen to load for each sortie (← / → on the board). */
+  const loads = MISSIONS.map((m) => m.sacks);
 
   const wake = () => audio.start();
   window.addEventListener('keydown', wake);
@@ -119,9 +123,9 @@ function runGame() {
     status.textContent = message;
   }
 
-  function startSortie(index) {
+  function startSortie(index, sacks = loads[index]) {
     wreck.clear();
-    sortie = createSortie(world, index);
+    sortie = createSortie(world, index, sacks);
     input.setThrottle(sortie.state.throttle);
     rig.snap(sortie.state);
     overFor = 0;
@@ -144,6 +148,8 @@ function runGame() {
   function boardInput(actions, click) {
     if (actions & ACTION_UP) selected = (selected + MISSIONS.length - 1) % MISSIONS.length;
     if (actions & ACTION_DOWN) selected = (selected + 1) % MISSIONS.length;
+    if (actions & ACTION_LEFT) loads[selected] = Math.max(0, loads[selected] - 1);
+    if (actions & ACTION_RIGHT) loads[selected] = Math.min(CARGO.maxSacks, loads[selected] + 1);
     if (actions & ACTION_YOKE) input.toggleYoke();
     if (actions & ACTION_CAMERA) rig.toggle();
     if (click) {
@@ -164,7 +170,7 @@ function runGame() {
     if (actions & ACTION_FLAPS) sortie.cycleFlaps();
     if (actions & ACTION_DROP) sortie.dropCrate();
     if (actions & ACTION_YOKE) sortie.notices.push({ text: input.toggleYoke() ? 'MOUSE YOKE ON' : 'MOUSE YOKE OFF', tone: 'info', until: sortie.referee.r.time + 1.5 });
-    if (actions & ACTION_RESTART) startSortie(sortie.index);
+    if (actions & ACTION_RESTART) startSortie(sortie.index, sortie.sacks);
   }
 
   function frame(now) {
@@ -177,7 +183,7 @@ function runGame() {
       boardInput(actions, click);
       if (screen === SCREEN_BOARD) {
         g.clearRect(0, 0, width, height);
-        boardRects = drawBoard(g, width, height, chart, selected, ledger, lastReport);
+        boardRects = drawBoard(g, width, height, chart, selected, ledger, lastReport, loads);
         audio.update(0, 0, false, false, true);
         return;
       }
@@ -186,10 +192,10 @@ function runGame() {
     else if (screen === SCREEN_PAUSE) {
       if (actions & (ACTION_PAUSE | ACTION_CONFIRM)) screen = SCREEN_FLY;
       else if (actions & ACTION_BACK) screen = SCREEN_BOARD;
-      else if (actions & ACTION_RESTART) startSortie(sortie.index);
+      else if (actions & ACTION_RESTART) startSortie(sortie.index, sortie.sacks);
     } else if (screen === SCREEN_DEBRIEF) {
       if (actions & (ACTION_CONFIRM | ACTION_BACK)) screen = SCREEN_BOARD;
-      else if (actions & ACTION_RESTART) startSortie(sortie.index);
+      else if (actions & ACTION_RESTART) startSortie(sortie.index, sortie.sacks);
     }
     if (screen === SCREEN_BOARD) return;
 

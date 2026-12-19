@@ -3,7 +3,7 @@
 // renders it once and sets window.__shotReady, so a headless browser can take the picture and
 // the same URL always gives the same frame.
 import * as THREE from '../vendor/three.module.min.js';
-import { placeInAir, placeOnRunway, readInstruments } from './flight.js';
+import { placeInAir, placeOnRunway, readInstruments, stallSpeedKt } from './flight.js';
 import { createSortie } from './sortie.js';
 import { drawFlightHud } from './hud.js';
 import { drawBoard, drawDebrief } from './screens.js';
@@ -16,14 +16,16 @@ function headingBetween(a, b) {
 }
 
 function approach(world) {
-  const s = createSortie(world, 0);
+  // The cover: a heavy load (10 of 12 sacks) on short final, the stall mark pushed up the dial.
+  const s = createSortie(world, 0, 10);
   const f = fieldById('kvitness');
   const d = headingVector(f.heading);
-  const back = f.length / 2 + 170;
+  // In the flare, 70 m past the threshold and 2.5 m up: the low sun lays the shadow beside the skis.
+  const back = f.length / 2 - 70;
   const x = f.x - d.x * back;
   const z = f.z - d.z * back;
-  placeInAir(s.state, x, f.elev + 1.55 + 170 * Math.tan(3.5 * RAD) + 3, z, f.heading - 2, 29, -3, 3);
-  s.state.vel.y = -1.9;
+  placeInAir(s.state, x, f.elev + 1.55 + 2.5, z, f.heading - 2, 29, -3, 5);
+  s.state.vel.y = -0.9;
   s.state.throttle = 0.34;
   s.state.power = 0.34;
   s.setFlaps(1);
@@ -31,6 +33,7 @@ function approach(world) {
   s.state.fuel = 16.4;
   s.referee.r.time = 251;
   s.referee.r.log.push({ t: 4, text: 'Airborne at 61 kt.' });
+  s.notices.push({ text: `10 SACKS ABOARD · +600 KR · STALLS AT ${Math.round(stallSpeedKt(s.state, 1))} KT`, tone: 'warn', until: 999 });
   return s;
 }
 
@@ -105,7 +108,7 @@ export function stageShot(name, ctx) {
       headline: 'SORTIE LOST',
       lines: ['Right wingtip struck the ground at 74 kt', 'Gates: 5 flown, 1 missed in 97 s'],
     };
-    drawBoard(g, width, height, ctx.chart, 3, { mail: 1913, serum: 1545, survey: 1640 }, last);
+    drawBoard(g, width, height, ctx.chart, 0, { mail: 2393, serum: 1665, survey: 1760 }, last, [9, 2, 2, 2]);
     finish();
     return;
   }
@@ -126,8 +129,8 @@ export function stageShot(name, ctx) {
     const f = fieldById('kvitness');
     const d = headingVector(f.heading);
     const st = s.state.pos;
-    cam.position.set(st.x - d.x * 19 - d.z * 2.5, st.y + 4.2, st.z - d.z * 19 + d.x * 2.5);
-    cam.lookAt(st.x + d.x * 181, cam.position.y - 200 * Math.tan(5 * RAD), st.z + d.z * 181);
+    cam.position.set(st.x - d.x * 20 - d.z * 7, st.y + 6.5, st.z - d.z * 20 + d.x * 7);
+    cam.lookAt(st.x + d.x * 120 + d.z * 4, st.y - 12, st.z + d.z * 120 - d.x * 4);
   }
   if (name === 'debrief') {
     rig.update(s.state, 3.4, true);

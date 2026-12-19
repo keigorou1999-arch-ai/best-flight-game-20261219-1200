@@ -2,8 +2,9 @@
 // start, the fuel loaded and a list of objectives: land and stop at a named strip, fly through
 // survey gates against the clock, or drop serum crates onto painted targets. The referee
 // watches the flight's events, keeps the log, decides success or failure and works out the
-// pay: base pay plus landing and accuracy bonuses, plus unburnt fuel, less repairs.
-import { MS_TO_KT } from './config.js';
+// pay: base pay plus landing and accuracy bonuses, 60 kr for each mail sack carried, plus
+// unburnt fuel, less repairs.
+import { CARGO, MS_TO_KT } from './config.js';
 import { DROP_ZONE, SURVEY_GATES, fieldById, fieldUnder, headingVector } from './places.js';
 
 export const MISSIONS = [
@@ -11,9 +12,10 @@ export const MISSIONS = [
     id: 'mail',
     title: 'Morning Mail',
     route: 'Port Halde → Kvitness Station',
-    brief: 'Two sacks of letters and a crate of oranges for the weather station, 8.3 km north-east. Cross the Ravn Fjord and land on the Kvitness plateau strip, 160 m up, into the 17 kt north-westerly. 26 L aboard: the trip takes about 10 L at cruise power, and every litre you bring back pays 12 kr.',
+    brief: 'Letters, parcels and a crate of oranges for the weather station, 8.3 km north-east. Cross the Ravn Fjord and land on the Kvitness plateau strip, 160 m up, into the 17 kt north-westerly. 26 L aboard: the trip takes about 10 L at cruise power, and every litre you bring back pays 12 kr.',
     start: { field: 'halde' },
     fuel: 26,
+    sacks: 6,
     basePay: 1200,
     objectives: [{ type: 'land', field: 'kvitness', label: 'Land and stop at Kvitness Station' }],
   },
@@ -24,6 +26,7 @@ export const MISSIONS = [
     brief: 'The Mosshamn trappers need diphtheria serum and the shelf is too short to land on. Fly low and slow (under 70 kt, 30–60 m above the snow) and press Space to drop each of the 3 crates onto the orange targets.',
     start: { air: { x: -2400, y: 420, z: -800, heading: 330, speed: 46 } },
     fuel: 18,
+    sacks: 2,
     basePay: 900,
     crates: 3,
     objectives: [{ type: 'drop', label: 'Drop 3 crates on the Mosshamn targets', need: 2 }],
@@ -35,6 +38,7 @@ export const MISSIONS = [
     brief: 'The harbour office wants new soundings of the Ravn Fjord. Fly through the 8 survey gates in order inside 3 minutes. Miss more than 2 and the run is void. The walls rise 300 m on either side, and 14 L is all the survey budget buys.',
     start: { air: { x: -6100, y: 150, z: -420, heading: 104, speed: 52 } },
     fuel: 14,
+    sacks: 2,
     basePay: 1000,
     timeLimit: 180,
     objectives: [{ type: 'gates', label: 'Fly the 8 survey gates in order', gates: SURVEY_GATES, allowedMisses: 2 }],
@@ -46,6 +50,7 @@ export const MISSIONS = [
     brief: 'A geologist at Ravnfjord Camp, 7.8 km east, has a broken leg. Land on the short camp strip (560 m), take the patient aboard, and be home at Port Halde before sunset in 10 minutes. 22 L in the tank and a headwind home: lean the throttle, or stop with the engine idling at the camp to buy fuel (15 kr/L, 1.2 L/s).',
     start: { field: 'halde' },
     fuel: 22,
+    sacks: 2,
     timeLimit: 600,
     timeLimitReason: 'Sunset: it is too dark to land on snow',
     basePay: 1800,
@@ -58,10 +63,11 @@ export const MISSIONS = [
 
 const GATE_RADIUS = 24;
 
-/** Run `mission`: call `onEvents` with each step's flight events, `tick` every step. */
-export function createReferee(mission) {
+/** Run `mission` carrying `sacks` mail sacks: call `onEvents` with each step's events, `tick` every step. */
+export function createReferee(mission, sacks = mission.sacks) {
   const r = {
     mission,
+    sacks,
     index: 0,
     time: 0,
     status: 'flying',
@@ -219,6 +225,7 @@ export function createReferee(mission) {
     if (r.status !== 'success') return [{ label: 'Sortie failed — no pay', kr: 0 }];
     const lines = [{ label: 'Base pay', kr: mission.basePay }];
     if (r.bonus) lines.push({ label: mission.objectives.some((o) => o.type === 'land') ? 'Landing bonus' : 'Accuracy bonus', kr: r.bonus });
+    if (r.sacks) lines.push({ label: `Mail ${r.sacks} sacks × ${CARGO.sackPay} kr`, kr: r.sacks * CARGO.sackPay });
     lines.push({ label: `Fuel left ${state.fuel.toFixed(1)} L × 12 kr`, kr: Math.round(state.fuel * 12) });
     if (r.fuelBought > 0.05) lines.push({ label: `Fuel bought ${r.fuelBought.toFixed(1)} L × 15 kr`, kr: -Math.round(r.fuelBought * 15) });
     if (state.damage > 0.5) lines.push({ label: `Repairs, ${Math.round(state.damage)}% damage`, kr: -Math.round(state.damage * 22) });

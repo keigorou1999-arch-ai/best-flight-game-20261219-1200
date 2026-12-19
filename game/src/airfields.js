@@ -118,6 +118,7 @@ function buildStrip(field) {
   );
   strip.rotation.x = -Math.PI / 2;
   strip.position.y = 0.08;
+  strip.receiveShadow = true;
   group.add(strip);
   const cone = new THREE.ConeGeometry(0.8, 1.6, 5);
   const coneMat = mat(0xe36a2c);
@@ -173,6 +174,7 @@ function buildDropZone() {
     radii.forEach(([inner, outer]) => {
       const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 40), new THREE.MeshLambertMaterial({ color: PALETTE.ringOrange }));
       ring.rotation.x = -Math.PI / 2;
+      ring.receiveShadow = true;
       target.add(ring);
     });
     const flag = new THREE.Mesh(new THREE.BoxGeometry(0.2, 7, 0.2), mat(0x333333));

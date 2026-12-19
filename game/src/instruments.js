@@ -118,7 +118,27 @@ function plate(g, x, y, label, value) {
   g.fillText(value, x + 46, y + 1);
 }
 
-function airspeed(g, x, y, r, kt) {
+/** The weight-driven stall mark: a red wedge on the dial's rim that walks up as sacks go aboard. */
+function stallMark(g, x, y, r, angle, kt) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  g.fillStyle = RED;
+  g.beginPath();
+  g.moveTo(r - 2, 0);
+  g.lineTo(r - 16, -6);
+  g.lineTo(r - 16, 6);
+  g.closePath();
+  g.fill();
+  g.restore();
+  g.font = `700 10px ${LABEL_FONT}`;
+  g.fillStyle = RED;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(`STALL ${Math.round(kt)}`, x, y + r * 0.62);
+}
+
+function airspeed(g, x, y, r, kt, stallKt) {
   bezel(g, x, y, r);
   const a0 = Math.PI * 0.6;
   const span = Math.PI * 1.8;
@@ -133,7 +153,8 @@ function airspeed(g, x, y, r, kt) {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   for (let v = 0; v <= 180; v += 40) g.fillText(String(v), x + Math.cos(at(v)) * (r - 24), y + Math.sin(at(v)) * (r - 24));
-  caption(g, x, y + r * 0.42, 'KNOTS');
+  caption(g, x, y + r * (stallKt ? 0.3 : 0.42), 'KNOTS');
+  if (stallKt) stallMark(g, x, y, r, at(stallKt), stallKt);
   needle(g, x, y, r, at(kt));
 }
 
@@ -348,7 +369,7 @@ export function drawPanel(g, w, h, state, extra) {
   const kt = t.ias * MS_TO_KT;
   const ft = t.alt * M_TO_FT;
   const fpm = t.vs * MS_TO_FPM;
-  airspeed(g, startX, gy, r, kt);
+  airspeed(g, startX, gy, r, kt, extra.stallKt);
   attitude(g, startX + gap, gy, r, t.pitch, t.bank);
   altimeter(g, startX + gap * 2, gy, r, ft);
   headingIndicator(g, startX + gap * 3, gy, r, t.heading, extra.bearing);
@@ -400,9 +421,12 @@ export function drawPanel(g, w, h, state, extra) {
     g.stroke();
     g.restore();
     caption(g, leftX + 60, top + 108, `${WIND.fromDeg}° / ${Math.round(WIND.speed * MS_TO_KT)} KT`, 12, CREAM);
-    caption(g, leftX + 60, top + 132, 'SORTIE CLOCK', 10);
     const s = Math.floor(extra.clock);
-    caption(g, leftX + 60, top + 152, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, 20, CREAM);
+    caption(g, leftX + 60, top + 128, `CLOCK ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, 12, CREAM);
+    if (extra.grossKg) {
+      caption(g, leftX + 60, top + 148, 'GROSS WEIGHT', 10);
+      caption(g, leftX + 60, top + 166, `${Math.round(extra.grossKg).toLocaleString('en-US')} KG`, 17, extra.sacks > 8 ? AMBER : CREAM);
+    }
   }
   return AIRFRAME;
 }

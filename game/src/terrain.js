@@ -180,7 +180,7 @@ export function createTerrain(seed = WORLD.seed) {
   geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-  mesh.receiveShadow = false;
+  mesh.receiveShadow = true;
 
   return { mesh, heightAt, surfaceAt, slopeAt, heights, cells: n, size };
 }

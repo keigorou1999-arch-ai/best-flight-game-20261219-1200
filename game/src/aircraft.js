@@ -165,5 +165,8 @@ export function buildAircraft() {
     disc.visible = rpm > 900;
   }
 
+  group.traverse((part) => {
+    if (part.isMesh && part !== disc) part.castShadow = true;
+  });
   return { group, animate };
 }

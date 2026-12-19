@@ -1,15 +1,17 @@
-// One flight from start to debrief: it owns the aircraft state, the referee and the crates,
+// One flight from start to debrief: it owns the aircraft state and its payload (mail sacks,
+// crates, the medevac patient), the referee and the crates,
 // steps the flight model at 120 Hz, feeds the referee the flight's events, and keeps the
 // notices and the last touchdown slip the HUD shows.
-import { AIRFRAME, STEP } from './config.js';
+import { AIRFRAME, CARGO, STEP } from './config.js';
 import { createAircraftState, placeInAir, placeOnRunway, readInstruments, stepFlight } from './flight.js';
 import { createReferee, MISSIONS } from './missions.js';
 import { fieldById } from './places.js';
 
-export function createSortie(world, index) {
+/** Fly MISSIONS[index] with `sacks` mail sacks aboard (the mission's default when left out). */
+export function createSortie(world, index, sacks = MISSIONS[index].sacks) {
   const mission = MISSIONS[index];
   const state = createAircraftState();
-  const referee = createReferee(mission);
+  const referee = createReferee(mission, sacks);
   if (mission.start.field) placeOnRunway(state, fieldById(mission.start.field), world.terrain);
   else {
     const a = mission.start.air;
@@ -18,6 +20,8 @@ export function createSortie(world, index) {
   state.fuel = mission.fuel;
   state.fuelCap = 80;
   state.cargo = mission.crates ?? 0;
+  state.payloadKg = sacks * CARGO.sackKg + state.cargo * CARGO.crateKg;
+  let patientAboard = false;
   readInstruments(state, world.terrain);
   world.crates.clear();
   world.gates.show(0, mission.objectives.some((o) => o.type === 'gates'));
@@ -58,6 +62,11 @@ export function createSortie(world, index) {
       const missedBefore = referee.r.gatesMissed;
       referee.onEvents(events, state);
       referee.tick(state, prev, STEP);
+      if (mission.id === 'medevac' && !patientAboard && referee.r.index >= 1) {
+        patientAboard = true;
+        state.payloadKg += CARGO.patientKg;
+        notice(`PATIENT ABOARD — +${CARGO.patientKg} KG`, 'info', 2.6);
+      }
       if (referee.r.gateIndex !== gateBefore) {
         world.gates.show(referee.r.gateIndex, true);
         notice(referee.r.gatesMissed > missedBefore ? `MISSED GATE ${gateBefore + 1}` : `GATE ${gateBefore + 1} OF 8`, referee.r.gatesMissed > missedBefore ? 'warn' : 'info', 1.6);
@@ -90,6 +99,7 @@ export function createSortie(world, index) {
     const crate = referee.dropCrate(state);
     if (!crate) return false;
     state.cargo = referee.r.cratesLeft;
+    state.payloadKg -= CARGO.crateKg;
     world.crates.launch(crate);
     notice(`CRATE AWAY — ${referee.r.cratesLeft} LEFT`, 'info', 1.5);
     return true;
@@ -108,6 +118,7 @@ export function createSortie(world, index) {
   return {
     mission,
     index,
+    sacks,
     state,
     referee,
     frame,

@@ -20,7 +20,8 @@ export const WORLD = {
 
 /** The Tern K-2, a fictional high-wing ski plane: numbers sized like a real four-seat bush plane. */
 export const AIRFRAME = {
-  mass: 1150,
+  /** Empty mass with the pilot; fuel and cargo are added on top (see CARGO). */
+  emptyMass: 1060,
   wingArea: 17.4,
   airDensity: 1.25,
   maxThrust: 3700,
@@ -44,6 +45,14 @@ export const AIRFRAME = {
   fuelBurnFull: 0.062,
   flapSteps: [0, 0.5, 1],
 };
+
+/**
+ * Ice Mail's one rule: every mail sack pays, and every mail sack weighs. The pilot loads 0–12
+ * sacks on the dispatch board; each adds 25 kg, the stall speed climbs with the square root of
+ * the gross weight, and the pay sheet credits 60 kr a sack only if the sortie is delivered.
+ * Avgas weighs 0.72 kg a litre, serum crates 30 kg each, the medevac patient 85 kg.
+ */
+export const CARGO = { sackKg: 25, sackPay: 60, maxSacks: 12, fuelKgPerL: 0.72, crateKg: 30, patientKg: 85 };
 
 /** Surface friction of the skis on packed snow, and with the ski brakes down. */
 export const GROUND = {

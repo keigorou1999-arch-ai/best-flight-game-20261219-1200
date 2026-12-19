@@ -1,4 +1,4 @@
-// The stage the archipelago sits on: a low polar sun, a sky dome painted from apricot at the
+// The stage the archipelago sits on: a low polar sun that casts the aircraft's shadow, a sky dome painted from apricot at the
 // horizon to slate blue overhead, fog of the same horizon colour, and the cold sea.
 import * as THREE from '../vendor/three.module.min.js';
 import { PALETTE } from './config.js';
@@ -51,14 +51,25 @@ export function createStage() {
   const sunDir = new THREE.Vector3(-0.55, 0.22, 0.8).normalize();
   const sunDisc = buildSun();
   scene.add(sunDisc);
-  const sun = new THREE.DirectionalLight(0xffe2c0, 2.6);
+  const sun = new THREE.DirectionalLight(0xffd6a8, 3.3);
   sun.position.copy(sunDir).multiplyScalar(1000);
+  // The low March sun throws the Tern's shadow four times its height across the snow: one
+  // shadow map, 300 m square, that travels with the aircraft.
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 1, far: 2400 });
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.4;
   scene.add(sun);
-  scene.add(new THREE.HemisphereLight(0xc4d6ea, 0x7a6e64, 1.55));
+  scene.add(sun.target);
+  // Sky fill a shade bluer than the sun is warm, so slopes facing away from it read cold.
+  scene.add(new THREE.HemisphereLight(0xb2c8e2, 0x6c6870, 1.3));
   scene.add(buildSea());
 
-  /** Keep the sky and the sun centred on the camera, so they never come closer. */
-  function follow(camera) {
+  /** Keep the sky and the sun centred on the camera, and the shadow map on `focus` (the aircraft). */
+  function follow(camera, focus = camera.position) {
+    sun.target.position.copy(focus);
+    sun.position.copy(focus).addScaledVector(sunDir, 1200);
     sky.position.copy(camera.position);
     sunDisc.position.copy(camera.position).addScaledVector(sunDir, 24000);
     sunDisc.lookAt(camera.position);
